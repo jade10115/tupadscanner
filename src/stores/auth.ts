@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 
 export const api = axios.create({
-  baseURL: 'http://localhost:8000/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'https://tupadscannerback.onrender.com/api',
   headers: {
     'Accept': 'application/json',
   },
@@ -35,7 +35,6 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isAuthenticated: (state) => !!state.token || !!localStorage.getItem('token'),
-    // Check state.user first, then fallback to parsing localStorage directly
     isAdmin: (state) => {
       if (state.user?.role === 'admin') return true
       const storedUser = localStorage.getItem('user')
