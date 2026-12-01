@@ -153,7 +153,7 @@
                 </td>
                 <td v-for="mIdx in 12" :key="mIdx" class="py-2.5 px-3 font-mono text-slate-700">
                   <span v-if="(matrix[div]?.[mIdx] || 0) > 0" class="font-semibold text-slate-900">
-                    {{ formatNumber(matrix[div][mIdx]) }}
+                    {{ formatNumber(matrix[div]?.[mIdx] ?? 0) }}
                   </span>
                   <span v-else class="text-slate-300">-</span>
                 </td>
