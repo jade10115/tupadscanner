@@ -24,6 +24,13 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              v-if="activeProject"
+              @click="closeProjectWorkspace"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
+            >
+              &larr; Back to Projects
+            </button>
             <router-link
               to="/encode-project"
               target="_blank"
@@ -180,7 +187,7 @@
             <div class="space-y-1">
               <button
                 @click="closeProjectWorkspace"
-                class="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline cursor-pointer"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition cursor-pointer mb-1"
               >
                 &larr; Back to All Projects
               </button>
@@ -213,7 +220,7 @@
                 :disabled="importingLob || activeProject.encoded_count >= activeProject.target_beneficiaries"
                 class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow cursor-pointer disabled:opacity-50"
               >
-                {{ importingLob ? 'Uploading LOB...' : '↑ Upload LOB (.xlsx)' }}
+                {{ importingLob ? 'Uploading & Scanning...' : '↑ Upload LOB (.xlsx)' }}
               </button>
               <button
                 @click="runEligibilityCheck"
@@ -244,7 +251,7 @@
             </div>
           </div>
 
-          <!-- 5 TEMPLATE EXPORT BUTTONS -->
+          <!-- 6 TEMPLATE EXPORT BUTTONS -->
           <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center gap-2">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">
               Export Official Templates:
@@ -283,6 +290,13 @@
               class="px-3 py-2 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
             >
               {{ exportingType === 'work-program' ? 'Exporting...' : '5. Export Work Program (.xlsx)' }}
+            </button>
+            <button
+              @click="downloadTemplate('payroll', 'payroll.xlsx')"
+              :disabled="exportingType !== ''"
+              class="px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
+            >
+              {{ exportingType === 'payroll' ? 'Exporting...' : '6. Export Payroll (.xlsx)' }}
             </button>
           </div>
         </div>
@@ -359,14 +373,25 @@
         <div v-if="eligibilityReport" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div
             :class="eligibilityReport.flagged_count > 0 ? 'bg-red-700 text-white' : 'bg-emerald-700 text-white'"
-            class="px-5 py-3 flex items-center justify-between text-xs font-extrabold"
+            class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold"
           >
             <span>
-              Eligibility Check: {{ eligibilityReport.total_checked }} Checked &bull;
+              Eligibility Check (Cutoff: {{ eligibilityReport.cutoff_date }} to {{ eligibilityReport.reference_date }}):
+              {{ eligibilityReport.total_checked }} Checked &bull;
               {{ eligibilityReport.flagged_count }} Flagged &bull;
               {{ eligibilityReport.clean_count }} Cleared
             </span>
-            <button @click="eligibilityReport = null" class="underline cursor-pointer">Dismiss</button>
+            <div class="flex items-center gap-3">
+              <button
+                v-if="eligibilityReport.flagged_count > 0"
+                @click="removeAllFlaggedBeneficiaries"
+                :disabled="removingAllFlagged"
+                class="px-3 py-1 rounded-lg bg-white text-red-700 hover:bg-red-50 font-extrabold text-[11px] shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                {{ removingAllFlagged ? 'Removing...' : `Remove All Flagged (${eligibilityReport.flagged_count})` }}
+              </button>
+              <button @click="eligibilityReport = null" class="underline cursor-pointer">Dismiss</button>
+            </div>
           </div>
 
           <div v-if="eligibilityReport.flagged_count > 0" class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
@@ -374,13 +399,30 @@
               <div class="bg-red-50 px-3.5 py-2 font-extrabold text-red-900 border-b border-red-200">
                 1-Year TUPAD Duplicates ({{ eligibilityReport.tupad_dupes.length }})
               </div>
-              <div class="divide-y divide-red-100 max-h-56 overflow-y-auto">
-                <div v-for="item in eligibilityReport.tupad_dupes" :key="'td-' + item.id" class="p-3 flex justify-between gap-2">
+              <div class="divide-y divide-red-100 max-h-60 overflow-y-auto">
+                <div v-for="item in eligibilityReport.tupad_dupes" :key="'td-' + item.id" class="p-3 flex items-center justify-between gap-2">
                   <div>
-                    <p class="font-bold text-slate-900">{{ item.full_name }}</p>
-                    <p class="text-[11px] text-red-700">{{ item.reason }}</p>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <p class="font-bold text-slate-900">{{ item.full_name }}</p>
+                      <span
+                        v-if="item.match_type"
+                        :class="item.match_type === 'HARD MATCH' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-extrabold"
+                      >
+                        {{ item.match_type }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-red-700 mt-0.5">{{ item.reason }}</p>
                   </div>
-                  <span class="text-[11px] font-semibold text-slate-500 shrink-0">{{ item.barangay }}</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[11px] font-semibold text-slate-500">{{ item.barangay }}</span>
+                    <button
+                      @click="removeFlaggedBeneficiary(item.id, item.full_name)"
+                      class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
                 <div v-if="eligibilityReport.tupad_dupes.length === 0" class="p-4 text-center text-slate-400">
                   No 1-year TUPAD duplicates found.
@@ -392,13 +434,30 @@
               <div class="bg-amber-50 px-3.5 py-2 font-extrabold text-amber-900 border-b border-amber-200">
                 Barangay Officials Detected ({{ eligibilityReport.officials.length }})
               </div>
-              <div class="divide-y divide-amber-100 max-h-56 overflow-y-auto">
-                <div v-for="item in eligibilityReport.officials" :key="'of-' + item.id" class="p-3 flex justify-between gap-2">
+              <div class="divide-y divide-amber-100 max-h-60 overflow-y-auto">
+                <div v-for="item in eligibilityReport.officials" :key="'of-' + item.id" class="p-3 flex items-center justify-between gap-2">
                   <div>
-                    <p class="font-bold text-slate-900">{{ item.full_name }}</p>
-                    <p class="text-[11px] text-amber-800">{{ item.reason }}</p>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <p class="font-bold text-slate-900">{{ item.full_name }}</p>
+                      <span
+                        v-if="item.match_type"
+                        :class="item.match_type === 'HARD MATCH' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-extrabold"
+                      >
+                        {{ item.match_type }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-amber-800 mt-0.5">{{ item.reason }}</p>
                   </div>
-                  <span class="text-[11px] font-semibold text-slate-500 shrink-0">{{ item.barangay }}</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[11px] font-semibold text-slate-500">{{ item.barangay }}</span>
+                    <button
+                      @click="removeFlaggedBeneficiary(item.id, item.full_name)"
+                      class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-[11px] cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
                 <div v-if="eligibilityReport.officials.length === 0" class="p-4 text-center text-slate-400">
                   No Barangay Officials detected.
@@ -795,13 +854,13 @@
         </div>
       </div>
 
-      <!-- MODAL 3: EDIT DOCUMENT SIGNATORIES (APPRAISAL, GSIS, COS, WORK PROGRAM) -->
+      <!-- MODAL 3: EDIT DOCUMENT SIGNATORIES (APPRAISAL, GSIS, COS, WORK PROGRAM, PAYROLL) -->
       <div v-if="showSignatoriesModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden border border-slate-200 my-8">
           <div class="bg-indigo-900 text-white px-6 py-4 flex items-center justify-between">
             <div>
               <h3 class="font-extrabold text-base">Edit Document Signatories</h3>
-              <p class="text-[11px] text-indigo-200">Applies to Appraisal, GSIS, Contract of Service, and Work Program exports</p>
+              <p class="text-[11px] text-indigo-200">Applies to Appraisal, GSIS, Contract of Service, Work Program, and Payroll exports</p>
             </div>
             <button @click="showSignatoriesModal = false" class="text-indigo-200 hover:text-white font-bold text-xl cursor-pointer">&times;</button>
           </div>
@@ -964,6 +1023,42 @@
               </div>
             </div>
 
+            <!-- TAB 5: PAYROLL -->
+            <div v-if="activeSignatoryTab === 'payroll'" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">1. Certified Correct By (Name)</label>
+                  <input v-model.trim="signatoryForm.payroll.certified_name" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white uppercase" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Designation</label>
+                  <input v-model.trim="signatoryForm.payroll.certified_desig" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-blue-50 rounded-xl border border-blue-200">
+                <div>
+                  <label class="block text-[11px] font-bold text-blue-900 mb-1">2. Approved Payable By (Regional Director)</label>
+                  <input v-model.trim="signatoryForm.payroll.approved_name" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white uppercase" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-blue-900 mb-1">Designation</label>
+                  <input v-model.trim="signatoryForm.payroll.approved_desig" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">3. Certified Paid By (Cashier Designate)</label>
+                  <input v-model.trim="signatoryForm.payroll.cashier_name" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white uppercase" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">Designation</label>
+                  <input v-model.trim="signatoryForm.payroll.cashier_desig" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" />
+                </div>
+              </div>
+            </div>
+
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
               <button type="button" @click="showSignatoriesModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs cursor-pointer">
                 Cancel
@@ -1027,6 +1122,7 @@ const exportingType = ref('')
 const lobUploadInput = ref<HTMLInputElement | null>(null)
 const importingLob = ref(false)
 const checkingEligibility = ref(false)
+const removingAllFlagged = ref(false)
 const eligibilityReport = ref<any | null>(null)
 
 const showProjectModal = ref(false)
@@ -1036,13 +1132,14 @@ const editingBeneficiaryId = ref<number | null>(null)
 const submitting = ref(false)
 
 const showSignatoriesModal = ref(false)
-const activeSignatoryTab = ref<'appraisal' | 'gsis' | 'cos' | 'work_program'>('appraisal')
+const activeSignatoryTab = ref<'appraisal' | 'gsis' | 'cos' | 'work_program' | 'payroll'>('appraisal')
 
 const signatoryTabs = [
   { key: 'appraisal' as const, label: '1. Appraisal' },
   { key: 'gsis' as const, label: '2. GSIS' },
   { key: 'cos' as const, label: '3. Contract (COS)' },
   { key: 'work_program' as const, label: '4. Work Program' },
+  { key: 'payroll' as const, label: '5. Payroll' },
 ]
 
 const signatoryForm = reactive({
@@ -1077,6 +1174,14 @@ const signatoryForm = reactive({
     prepared_desig: '',
     certified_name: '',
     certified_desig: '',
+  },
+  payroll: {
+    certified_name: '',
+    certified_desig: '',
+    approved_name: '',
+    approved_desig: '',
+    cashier_name: '',
+    cashier_desig: '',
   },
 })
 
@@ -1295,10 +1400,21 @@ const closeProjectWorkspace = async () => {
 
 const openSignatoriesModal = () => {
   if (!activeProject.value?.signatories) return
-  Object.assign(signatoryForm.appraisal, activeProject.value.signatories.appraisal)
-  Object.assign(signatoryForm.gsis, activeProject.value.signatories.gsis)
-  Object.assign(signatoryForm.cos, activeProject.value.signatories.cos)
-  Object.assign(signatoryForm.work_program, activeProject.value.signatories.work_program)
+  if (activeProject.value.signatories.appraisal) {
+    Object.assign(signatoryForm.appraisal, activeProject.value.signatories.appraisal)
+  }
+  if (activeProject.value.signatories.gsis) {
+    Object.assign(signatoryForm.gsis, activeProject.value.signatories.gsis)
+  }
+  if (activeProject.value.signatories.cos) {
+    Object.assign(signatoryForm.cos, activeProject.value.signatories.cos)
+  }
+  if (activeProject.value.signatories.work_program) {
+    Object.assign(signatoryForm.work_program, activeProject.value.signatories.work_program)
+  }
+  if (activeProject.value.signatories.payroll) {
+    Object.assign(signatoryForm.payroll, activeProject.value.signatories.payroll)
+  }
   activeSignatoryTab.value = 'appraisal'
   showSignatoriesModal.value = true
 }
@@ -1317,7 +1433,7 @@ const saveSignatories = async () => {
       toast: true,
       position: 'top-end',
       icon: 'success',
-      title: 'Signatories saved for all 4 forms!',
+      title: 'Signatories saved for all 5 forms!',
       showConfirmButton: false,
       timer: 1800,
     })
@@ -1341,22 +1457,26 @@ const handleLobUpload = async (e: Event) => {
   formData.append('lob_file', file)
 
   importingLob.value = true
-  Swal.fire({ title: 'Uploading LOB Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() })
+  Swal.fire({ title: 'Uploading & Scanning LOB Excel...', allowOutsideClick: false, didOpen: () => Swal.showLoading() })
 
   try {
     const res = await api.post(`/projects/${activeProject.value.id}/import-lob`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
-    eligibilityReport.value = null
+    eligibilityReport.value = res.data.eligibility_report || null
     await openProjectWorkspace(activeProject.value.id)
 
+    const flagged = res.data.eligibility_report?.flagged_count ?? 0
     Swal.fire({
-      icon: 'success',
-      title: 'LOB Uploaded!',
+      icon: flagged > 0 ? 'warning' : 'success',
+      title: 'LOB Uploaded & Scanned!',
       html: `<p>Imported <b>${res.data.imported}</b> beneficiaries.</p>` +
+        (flagged > 0
+          ? `<p class="text-xs text-red-700 font-bold mt-1">⚠ ${flagged} flagged (${res.data.eligibility_report.tupad_dupes.length} 1-Yr TUPAD, ${res.data.eligibility_report.officials.length} Officials).</p>`
+          : `<p class="text-xs text-emerald-700 font-bold mt-1">✓ All beneficiaries cleared (0 duplicates / 0 officials).</p>`) +
         (res.data.skipped_dupes ? `<p class="text-xs text-amber-700 mt-1">Skipped ${res.data.skipped_dupes} duplicate(s) already in project.</p>` : '') +
         (res.data.skipped_limit ? `<p class="text-xs text-rose-700 mt-1">Skipped ${res.data.skipped_limit} row(s) exceeding target limit.</p>` : ''),
-      confirmButtonColor: '#059669',
+      confirmButtonColor: flagged > 0 ? '#dc2626' : '#059669',
     })
   } catch (err: any) {
     Swal.fire('Upload Failed', err.response?.data?.message || 'Failed to import LOB Excel file.', 'error')
@@ -1378,7 +1498,7 @@ const runEligibilityCheck = async () => {
     Swal.fire({
       icon: res.data.flagged_count > 0 ? 'warning' : 'success',
       title: 'Eligibility Check Complete',
-      html: `<p>Checked <b>${res.data.total_checked}</b> beneficiaries.</p>
+      html: `<p>Checked <b>${res.data.total_checked}</b> beneficiaries (Cutoff: <b>${res.data.cutoff_date}</b>).</p>
              <p class="mt-1 font-bold ${res.data.flagged_count > 0 ? 'text-red-600' : 'text-emerald-600'}">
                ${res.data.flagged_count} flagged (${res.data.tupad_dupes.length} 1-Yr TUPAD, ${res.data.officials.length} Officials)
              </p>`,
@@ -1388,6 +1508,63 @@ const runEligibilityCheck = async () => {
     Swal.fire('Check Failed', err.response?.data?.message || 'Failed to run eligibility check.', 'error')
   } finally {
     checkingEligibility.value = false
+  }
+}
+
+const removeFlaggedBeneficiary = async (benId: number, fullName: string) => {
+  if (!activeProject.value) return
+  const res = await Swal.fire({
+    title: 'Remove Flagged Beneficiary?',
+    text: `Remove ${fullName} from this project?`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#e11d48',
+    confirmButtonText: 'Yes, Remove',
+  })
+  if (!res.isConfirmed) return
+
+  await api.delete(`/projects/${activeProject.value.id}/beneficiaries/${benId}`)
+  await openProjectWorkspace(activeProject.value.id)
+  await runEligibilityCheck()
+}
+
+const removeAllFlaggedBeneficiaries = async () => {
+  if (!activeProject.value || !eligibilityReport.value?.flagged_map) return
+
+  const ids = Object.keys(eligibilityReport.value.flagged_map)
+    .map((id) => Number(id))
+    .filter((id) => !Number.isNaN(id))
+
+  if (ids.length === 0) return
+
+  const res = await Swal.fire({
+    title: `Remove All ${ids.length} Flagged?`,
+    text: 'This will permanently remove all flagged 1-year TUPAD duplicates and Barangay Officials from this project.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#dc2626',
+    confirmButtonText: `Yes, Remove All (${ids.length})`,
+  })
+  if (!res.isConfirmed) return
+
+  removingAllFlagged.value = true
+  Swal.fire({ title: 'Removing flagged records...', allowOutsideClick: false, didOpen: () => Swal.showLoading() })
+
+  try {
+    const delRes = await api.post(`/projects/${activeProject.value.id}/beneficiaries/bulk-delete`, { ids })
+    eligibilityReport.value = null
+    await openProjectWorkspace(activeProject.value.id)
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Flagged Records Removed',
+      text: delRes.data.message || `Removed ${ids.length} flagged beneficiary record(s).`,
+      confirmButtonColor: '#059669',
+    })
+  } catch (err: any) {
+    Swal.fire('Error', err.response?.data?.message || 'Failed to remove flagged beneficiaries.', 'error')
+  } finally {
+    removingAllFlagged.value = false
   }
 }
 
