@@ -1,5 +1,13 @@
 <template>
   <AppLayout>
+    <!-- Scan filled walk-in forms (PDF/photo) -> review -> add to LOB -->
+    <WalkInScanReview v-model="showScanReview" :project="activeProject" @saved="onWalkInFormsSaved" />
+    <BulkWalkInScanReview
+      v-model="showBulkScanReview"
+      :project="activeProject"
+      @saved="onWalkInFormsSaved"
+    />
+
     <div class="p-4 sm:p-6 md:p-8 space-y-6 max-w-[1600px] mx-auto">
       <!-- Header -->
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -146,12 +154,33 @@
               </div>
             </div>
 
-            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <button
                 @click="openProjectWorkspace(proj.id)"
-                class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-2 px-3 rounded-xl transition cursor-pointer"
+                class="flex-1 min-w-[140px] bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-2 px-3 rounded-xl transition cursor-pointer"
               >
                 Open &amp; Encode ({{ proj.encoded_count }}/{{ proj.target_beneficiaries }})
+              </button>
+              <button
+                @click="openScanForProject(proj)"
+                class="p-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold cursor-pointer"
+                title="Scan filled walk-in forms (PDF) and add to LOB"
+              >
+                📥 Scan
+              </button>
+              <button
+                @click="openBulkScanForProject(proj)"
+                class="p-2 rounded-xl border border-violet-300 bg-violet-50 hover:bg-violet-100 text-violet-800 text-xs font-bold cursor-pointer"
+                title="Bulk upload multiple filled walk-in forms"
+              >
+                📚 Bulk
+              </button>
+              <button
+                @click="openPrintFormDialog(proj)"
+                class="p-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer"
+                title="Print blank walk-in beneficiary form"
+              >
+                🖨 Form
               </button>
               <button
                 @click="openEditProjectModal(proj)"
@@ -221,6 +250,28 @@
                 class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow cursor-pointer disabled:opacity-50"
               >
                 {{ importingLob ? 'Uploading & Scanning...' : '↑ Upload LOB (.xlsx)' }}
+              </button>
+              <button
+                @click="showScanReview = true"
+                :disabled="activeProject.encoded_count >= activeProject.target_beneficiaries"
+                class="bg-teal-800 hover:bg-teal-900 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow cursor-pointer disabled:opacity-50"
+                title="Upload scanned PDF of filled walk-in forms, review the handwriting, then add to LOB"
+              >
+                📥 Scan PDF → Add to LOB
+              </button>
+              <button
+                @click="showBulkScanReview = true"
+                :disabled="activeProject.encoded_count >= activeProject.target_beneficiaries"
+                class="bg-violet-700 hover:bg-violet-800 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow cursor-pointer disabled:opacity-50"
+                title="Upload multiple PDFs/images and review extracted beneficiary records"
+              >
+                📚 Bulk PDF Upload
+              </button>
+              <button
+                @click="openPrintFormDialog(activeProject)"
+                class="bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow cursor-pointer"
+              >
+                🖨 Print Walk-in Form
               </button>
               <button
                 @click="runEligibilityCheck"
@@ -1078,6 +1129,8 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import Swal from 'sweetalert2'
 import AppLayout from '../layouts/AppLayout.vue'
+import WalkInScanReview from '../views/WalkInScanReview.vue'
+import BulkWalkInScanReview from '../views/BulkWalkInScanReview.vue'
 import { api } from '../stores/auth'
 import { doleLogo, tupadLogo } from '../utils/logos'
 
@@ -1124,6 +1177,10 @@ const importingLob = ref(false)
 const checkingEligibility = ref(false)
 const removingAllFlagged = ref(false)
 const eligibilityReport = ref<any | null>(null)
+
+// Scan filled walk-in forms (PDF/photo) -> review -> add to LOB
+const showScanReview = ref(false)
+const showBulkScanReview = ref(false)
 
 const showProjectModal = ref(false)
 const editingProjectId = ref<number | null>(null)
@@ -1395,6 +1452,8 @@ const closeProjectWorkspace = async () => {
   activeProject.value = null
   beneficiaries.value = []
   eligibilityReport.value = null
+  showScanReview.value = false
+  showBulkScanReview.value = false
   await fetchProjects()
 }
 
@@ -1701,6 +1760,289 @@ const divisionBadgeClass = (div: string) => {
     case 'Region': return 'bg-orange-500 text-white'
     default: return 'bg-slate-700 text-white'
   }
+}
+
+// =========================================================================
+// SCAN FILLED WALK-IN FORMS (PDF) -> REVIEW -> ADD TO LOB
+// =========================================================================
+
+/** Card shortcut: open the project workspace, then the scanner. */
+const openScanForProject = async (proj: any) => {
+  await openProjectWorkspace(proj.id)
+  if (activeProject.value) {
+    showScanReview.value = true
+  }
+}
+
+/** Card shortcut: open the project workspace, then the BULK scanner. */
+const openBulkScanForProject = async (proj: any) => {
+  await openProjectWorkspace(proj.id)
+  if (activeProject.value) {
+    showBulkScanReview.value = true
+  }
+}
+
+/** Called after approved forms are saved into the project's LOB list. */
+const onWalkInFormsSaved = async () => {
+  if (!activeProject.value) return
+  await openProjectWorkspace(activeProject.value.id)
+  await runEligibilityCheck()
+}
+
+// =========================================================================
+// PRINTABLE WALK-IN BENEFICIARY PROFILING FORM (LOB-based, OCR-friendly)
+// =========================================================================
+
+const escHtml = (val: any): string =>
+  String(val ?? '').replace(/[&<>"']/g, (c) => {
+    const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+    return map[c] ?? c
+  })
+/** One-letter-per-box comb field. Optional pre-filled text (printed). */
+const combBoxes = (count: number, text = ''): string => {
+  const chars = String(text || '').toUpperCase().slice(0, count).split('')
+  let html = ''
+  for (let i = 0; i < count; i++) {
+    html += `<span class="bx">${escHtml(chars[i] ?? '')}</span>`
+  }
+  return `<span class="bxs">${html}</span>`
+}
+
+/** Tick-box options (circle the answer by ticking the square). */
+const tickOptions = (options: string[]): string =>
+  options.map((o) => `<span class="ck"><i class="sq"></i>${escHtml(o)}</span>`).join('')
+
+const formRow = (label: string, content: string, hint = ''): string => `
+  <div class="row">
+    <div class="lbl">${label}${hint ? `<small>${hint}</small>` : ''}</div>
+    <div class="val">${content}</div>
+  </div>`
+
+const buildWalkInFormPage = (proj: any, serial: number, prefill: boolean): string => {
+  const code = `TUPAD-${proj.id}-${String(serial).padStart(3, '0')}`
+  const muni = prefill ? proj.location : ''
+  const prov = prefill ? proj.province : ''
+  const dist = prefill ? (proj.district || '') : ''
+
+  return `
+  <section class="page">
+    <i class="mk tl"></i><i class="mk tr"></i><i class="mk bl"></i><i class="mk br"></i>
+
+    <header class="hdr">
+      <div class="hdr-t">
+        <div class="agency">Republic of the Philippines &bull; Department of Labor and Employment &bull; Region VIII</div>
+        <div class="title">TUPAD BENEFICIARY PROFILING FORM</div>
+        <div class="sub">(LOB Basis &mdash; Walk-in Beneficiary)</div>
+      </div>
+      <div class="code">FORM CODE<br><b>${escHtml(code)}</b></div>
+    </header>
+
+    <div class="proj">
+      <div><b>IA / PROJECT:</b> ${escHtml(proj.project_name)}</div>
+      <div><b>LOCATION:</b> ${escHtml(proj.location)}, ${escHtml(proj.province)}
+        &nbsp;&bull;&nbsp; <b>ADL NO.:</b> ${escHtml(proj.adl_number || '—')}</div>
+    </div>
+
+    <div class="note">
+      <b>INSTRUCTIONS:</b> Use a <b>BLACK ballpen</b>. Write <b>ONE CAPITAL LETTER or NUMBER per box</b>.
+      Do not touch the box lines. Leave unused boxes empty. For tick boxes, put a clear <b>X</b> or check inside the square (one only).
+      Dates: YYYY / MM / DD. Do not fold or staple this form.
+    </div>
+
+    ${formRow('LAST NAME', combBoxes(24))}
+    ${formRow('FIRST NAME', combBoxes(24))}
+    ${formRow('MIDDLE NAME', combBoxes(24), 'Leave blank if none')}
+    ${formRow('EXTENSION NAME', combBoxes(5) + '<span class="hint">&nbsp;JR / SR / III</span>')}
+
+    ${formRow(
+      'BIRTHDATE',
+      combBoxes(4) + '<span class="sep">/</span>' + combBoxes(2) + '<span class="sep">/</span>' + combBoxes(2) +
+      '<span class="hint">&nbsp;YYYY / MM / DD</span>' +
+      '<span class="agebox"><b>AGE</b> ' + combBoxes(3) + '</span>'
+    )}
+
+    ${formRow('BARANGAY', combBoxes(24), 'Project Location')}
+    ${formRow('CITY / MUNICIPALITY', combBoxes(24, muni))}
+    ${formRow('PROVINCE', combBoxes(24, prov))}
+    ${formRow('DISTRICT', combBoxes(6, dist))}
+
+    ${formRow(
+      'TYPE OF ID',
+      `<div class="opts">${tickOptions([
+        'NATIONAL ID', "VOTER'S ID", 'SENIOR ID', 'BARANGAY ID',
+        "DRIVER'S LICENSE", 'PHILHEALTH', 'POSTAL ID', 'UMID', 'OTHERS',
+      ])}</div>`
+    )}
+    ${formRow('ID NUMBER', combBoxes(24), 'Copy exactly as printed on ID')}
+    ${formRow('CONTACT NO.', combBoxes(11) + '<span class="hint">&nbsp;09XXXXXXXXX</span>')}
+    ${formRow('E-PAYMENT / ACCOUNT NO.', combBoxes(16), 'GCash / Bank No.')}
+
+    ${formRow(
+      'TYPE OF BENEFICIARY',
+      `<div class="opts">${tickOptions(['UNDEREMPLOYED', 'SELF-EMPLOYED', 'DISPLACED', 'OTHERS'])}</div>`
+    )}
+    ${formRow(
+      '4Ps BENEFICIARY',
+      `<div class="opts">${tickOptions(['YES', 'NO'])}</div>
+       <span class="agebox"><b>4Ps EXITED</b> <span class="opts">${tickOptions(['YES', 'NO', 'N/A'])}</span></span>`
+    )}
+
+    ${formRow('OCCUPATION', combBoxes(24), 'Write N/A if none')}
+    ${formRow(
+      'SEX',
+      `<div class="opts">${tickOptions(['MALE', 'FEMALE'])}</div>`
+    )}
+    ${formRow(
+      'CIVIL STATUS',
+      `<div class="opts">${tickOptions(['SINGLE', 'MARRIED', 'WIDOW/ER', 'SEPARATED'])}</div>`
+    )}
+    ${formRow('AVE. MONTHLY INCOME', '<span class="peso">&#8369;</span>' + combBoxes(7) + '<span class="hint">&nbsp;Numbers only, no comma</span>')}
+    ${formRow('NAME OF 1 DEPENDENT', combBoxes(24), 'For GSIS Micro-Insurance')}
+    ${formRow(
+      'INTERESTED IN WAGE EMPLOYMENT OR SELF-EMPLOYMENT?',
+      `<div class="opts">${tickOptions(['YES', 'NO'])}</div>`
+    )}
+    ${formRow('SKILLS TRAINING NEEDED', combBoxes(24), 'Write NONE if no need')}
+
+    <footer class="ftr">
+      <div class="sig">
+        <div class="line"></div>
+        <div>SIGNATURE OVER PRINTED NAME OF BENEFICIARY</div>
+      </div>
+      <div class="sig sm">
+        <div class="line"></div>
+        <div>DATE ACCOMPLISHED (YYYY/MM/DD)</div>
+      </div>
+      <div class="sig sm">
+        <div class="line"></div>
+        <div>DOLE / LGU VERIFIER</div>
+      </div>
+    </footer>
+    <div class="foot-note">I certify that the information above is true and correct. &bull; ${escHtml(code)}</div>
+  </section>`
+}
+
+const WALKIN_FORM_CSS = `
+  @page { size: A4 portrait; margin: 8mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { position: relative; width: 194mm; height: 280mm; padding: 7mm 6mm 4mm 6mm; page-break-after: always; overflow: hidden; }
+  .page:last-child { page-break-after: auto; }
+  .mk { position: absolute; width: 5mm; height: 5mm; background: #000; }
+  .mk.tl { top: 0; left: 0; } .mk.tr { top: 0; right: 0; }
+  .mk.bl { bottom: 0; left: 0; } .mk.br { bottom: 0; right: 0; }
+  .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 0.5mm solid #000; padding-bottom: 1.5mm; }
+  .hdr-t { text-align: center; flex: 1; }
+  .agency { font-size: 6.5pt; letter-spacing: 0.2px; }
+  .title { font-size: 13pt; font-weight: 800; margin-top: 0.8mm; }
+  .sub { font-size: 7.5pt; margin-top: 0.3mm; }
+  .code { font-size: 6.5pt; text-align: right; border: 0.3mm solid #000; padding: 1mm 1.8mm; font-family: "Courier New", monospace; }
+  .code b { font-size: 8.5pt; }
+  .proj { font-size: 7.5pt; margin: 1.5mm 0; display: flex; justify-content: space-between; gap: 4mm; border-bottom: 0.2mm solid #666; padding-bottom: 1mm; }
+  .note { font-size: 6.6pt; border: 0.3mm solid #000; padding: 1.2mm 2mm; margin-bottom: 2mm; background: #f2f2f2; line-height: 1.35; }
+  .row { display: flex; align-items: center; margin: 0 0 1.55mm 0; min-height: 7.3mm; }
+  .lbl { width: 46mm; font-size: 7.2pt; font-weight: 800; line-height: 1.12; padding-right: 2mm; }
+  .lbl small { display: block; font-size: 5.8pt; font-weight: 400; color: #333; }
+  .val { flex: 1; display: flex; align-items: center; flex-wrap: wrap; font-size: 7pt; }
+  .bxs { display: inline-flex; }
+  .bx { display: inline-flex; align-items: center; justify-content: center; width: 5.8mm; height: 7.3mm; border: 0.3mm solid #000; margin-right: -0.3mm; font-family: "Courier New", monospace; font-size: 10.5pt; font-weight: 700; }
+  .sep { font-size: 11pt; font-weight: 700; margin: 0 1mm; }
+  .hint { font-size: 6pt; color: #333; white-space: nowrap; }
+  .agebox { margin-left: 4mm; display: inline-flex; align-items: center; gap: 1.5mm; font-size: 7pt; }
+  .peso { font-size: 11pt; font-weight: 700; margin-right: 1.5mm; }
+  .opts { display: flex; flex-wrap: wrap; gap: 1.2mm 4mm; }
+  .ck { display: inline-flex; align-items: center; gap: 1.3mm; font-size: 7pt; font-weight: 700; white-space: nowrap; }
+  .sq { display: inline-block; width: 4.6mm; height: 4.6mm; border: 0.35mm solid #000; }
+  .ftr { display: flex; gap: 5mm; margin-top: 4mm; align-items: flex-end; }
+  .sig { flex: 2; font-size: 6.3pt; text-align: center; font-weight: 700; }
+  .sig.sm { flex: 1; }
+  .sig .line { border-bottom: 0.3mm solid #000; height: 9mm; margin-bottom: 0.8mm; }
+  .foot-note { font-size: 6pt; text-align: center; margin-top: 2mm; color: #222; }
+`
+
+const printWalkInFormDocument = (proj: any, copies: number, prefill: boolean) => {
+  const pages: string[] = []
+  for (let i = 1; i <= copies; i++) {
+    pages.push(buildWalkInFormPage(proj, i, prefill))
+  }
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>TUPAD Beneficiary Profiling Form - ${escHtml(proj.project_name)}</title>
+<style>${WALKIN_FORM_CSS}</style>
+</head>
+<body>
+${pages.join('\n')}
+</body>
+</html>`
+
+  const iframe = document.createElement('iframe')
+  iframe.style.position = 'fixed'
+  iframe.style.right = '0'
+  iframe.style.bottom = '0'
+  iframe.style.width = '0'
+  iframe.style.height = '0'
+  iframe.style.border = '0'
+  document.body.appendChild(iframe)
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document
+  if (!doc || !iframe.contentWindow) {
+    iframe.remove()
+    Swal.fire('Print Failed', 'Unable to open the print preview.', 'error')
+    return
+  }
+
+  doc.open()
+  doc.write(html)
+  doc.close()
+
+  const win = iframe.contentWindow
+  setTimeout(() => {
+    win.focus()
+    win.print()
+    setTimeout(() => iframe.remove(), 2000)
+  }, 400)
+}
+
+const openPrintFormDialog = async (proj: any) => {
+  if (!proj) return
+
+  const res = await Swal.fire({
+    title: 'Print Walk-in Beneficiary Form',
+    html: `
+      <div style="text-align:left;font-size:13px">
+        <p style="margin-bottom:8px"><b>${escHtml(proj.project_name)}</b></p>
+        <label style="display:block;font-weight:700;margin-bottom:4px">Number of blank copies (1 page each)</label>
+        <input id="pf-copies" type="number" min="1" max="200" value="10"
+          style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:12px" />
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+          <input id="pf-prefill" type="checkbox" checked />
+          <span>Pre-fill Municipality, Province &amp; District from this project</span>
+        </label>
+        <p style="margin-top:10px;color:#64748b;font-size:11px">
+          Tip: print on A4 at 100% scale (no "fit to page"), then scan at 300 DPI in black &amp; white or grayscale for best handwriting recognition.
+        </p>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonText: '🖨 Print',
+    confirmButtonColor: '#0d9488',
+    focusConfirm: false,
+    preConfirm: () => {
+      const copiesEl = document.getElementById('pf-copies') as HTMLInputElement | null
+      const prefillEl = document.getElementById('pf-prefill') as HTMLInputElement | null
+      const copies = Math.floor(Number(copiesEl?.value || 0))
+      if (!copies || copies < 1 || copies > 200) {
+        Swal.showValidationMessage('Enter a number of copies between 1 and 200.')
+        return false
+      }
+      return { copies, prefill: Boolean(prefillEl?.checked) }
+    },
+  })
+
+  if (!res.isConfirmed || !res.value) return
+  printWalkInFormDocument(proj, res.value.copies, res.value.prefill)
 }
 
 onMounted(fetchProjects)
