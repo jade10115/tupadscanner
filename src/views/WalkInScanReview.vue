@@ -506,7 +506,7 @@ const startScan = async () => {
   if (drafts.value.length) {
     stage.value = 'review'
     const first = drafts.value.find((d) => statusOf(d) !== 'ready') || drafts.value[0]
-     if (first) selectedUid.value = first.uid
+    if (first) selectedUid.value = first.uid
   } else {
     stage.value = 'upload'
     if (!scanErrors.value.length) scanErrors.value.push('No filled forms were found in the uploaded file(s).')
