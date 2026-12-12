@@ -174,6 +174,7 @@
                     v-if="g.title === 'Address'"
                     :data="sel.data"
                     :class-for="locClass"
+                    :district-choices="allowedDistricts"
                     @edit="onLocEdit"
                   />
                   <template v-else>
@@ -481,6 +482,12 @@ const onDrop = (e: DragEvent) => {
 // ---------------------------------------------------------------------
 // Project coverage: lgu = one municipality, province = any LGU in the province, region = any LGU in Region VIII
 const scope = computed<string>(() => String(props.project?.location_scope ?? 'lgu'))
+// districts a "district" project covers, e.g. ['2ND'] or ['1ST', '2ND']
+const allowedDistricts = computed<string[]>(() =>
+  scope.value === 'district'
+    ? String(props.project?.district ?? '').split(',').map((d) => d.trim().toUpperCase()).filter(Boolean)
+    : []
+)
 
 const blankData = (): Record<string, any> => ({
   last_name: '', first_name: '', middle_name: '', extension_name: '',
@@ -488,7 +495,12 @@ const blankData = (): Record<string, any> => ({
   barangay: '',
   city_municipality: scope.value === 'lgu' ? String(props.project?.location ?? '').toUpperCase() : '',
   province: scope.value === 'region' ? '' : String(props.project?.province ?? '').toUpperCase(),
-  district: scope.value === 'lgu' ? String(props.project?.district ?? '').toUpperCase() : '',
+  district:
+    scope.value === 'lgu'
+      ? String(props.project?.district ?? '').toUpperCase()
+      : allowedDistricts.value.length === 1
+        ? (allowedDistricts.value[0] ?? '')
+        : '',
   id_type: '', id_number: '', contact_number: '', epayment_account: '',
   beneficiary_type: '', is_4ps: '', exited_4ps: '',
   dependent_name: '', interested_wage_employment: '', skills_training: '',

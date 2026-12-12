@@ -75,6 +75,8 @@ const props = withDefaults(
     hideMunicipality?: boolean
     hideProvince?: boolean
     hideDistrict?: boolean
+    /** Restrict the district dropdown (used by projects limited to certain districts) */
+    districtChoices?: string[]
     classFor?: (key: string) => string
   }>(),
   {
@@ -82,6 +84,7 @@ const props = withDefaults(
     hideMunicipality: false,
     hideProvince: false,
     hideDistrict: false,
+    districtChoices: () => [],
     classFor: undefined,
   }
 )
@@ -119,7 +122,7 @@ const provinceOptions = computed(() => withCurrent(provinces.value.map((p) => p.
 const lguValue = computed(() => lguItem.value?.name ?? val(props.keys.municipality))
 const lguOptions = computed(() => withCurrent(lgus.value.map((l) => l.name), lguItem.value ? '' : val(props.keys.municipality)))
 const barangayOptions = computed(() => withCurrent(barangays.value.map((b) => b.name), val(props.keys.barangay ?? '')))
-const districtList = computed(() => districtsFor(val(props.keys.province)))
+const districtList = computed(() => (props.districtChoices.length ? props.districtChoices : districtsFor(val(props.keys.province))))
 const districtOptions = computed(() => {
   const cur = val(props.keys.district)
   return cur && !districtList.value.includes(cur) ? [cur, ...districtList.value] : districtList.value

@@ -70,7 +70,7 @@
             <input
               v-model.trim="projectSearch"
               type="text"
-              placeholder="Search project name, location, or secret key..."
+              placeholder="Search project name, #number, location, or secret key..."
               class="border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -91,9 +91,14 @@
           >
             <div class="p-5 space-y-3.5">
               <div class="flex items-start justify-between gap-2">
-                <span :class="divisionBadgeClass(proj.division)" class="px-2.5 py-0.5 rounded-md font-extrabold text-[11px]">
-                  {{ proj.division }}
-                </span>
+                <div class="flex items-center gap-1.5">
+                  <span :class="divisionBadgeClass(proj.division)" class="px-2.5 py-0.5 rounded-md font-extrabold text-[11px]">
+                    {{ proj.division }}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-mono font-extrabold text-[11px]" title="Project number - searchable">
+                    #{{ proj.id }}
+                  </span>
+                </div>
                 <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 font-mono font-extrabold text-xs">
                   {{ proj.encoded_count }} / {{ proj.target_beneficiaries }} Encoded
                 </span>
@@ -455,6 +460,15 @@
                   <div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <p class="font-bold text-slate-900">{{ item.full_name }}</p>
+                      <button
+                        v-if="item.project_id"
+                        type="button"
+                        @click="searchProjectNumber(item.project_id)"
+                        :title="`Open project list and search #${item.project_id}${item.project_name ? ' (' + item.project_name + ')' : ''}`"
+                        class="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-mono text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Project #{{ item.project_id }}
+                      </button>
                       <span
                         v-if="item.match_type"
                         :class="item.match_type === 'HARD MATCH' ? 'bg-red-600 text-white' : 'bg-amber-500 text-white'"
@@ -653,7 +667,7 @@
 
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Who can join? (Coverage) *</label>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 <label v-for="o in SCOPE_OPTIONS" :key="o.value"
                        :class="projectForm.location_scope === o.value ? 'border-blue-500 bg-blue-50' : 'border-slate-300'"
                        class="border rounded-xl px-3 py-2 cursor-pointer text-xs">
@@ -673,6 +687,19 @@
                 :hide-district="projectForm.location_scope !== 'lgu'"
                 @edit="onProjectLocEdit"
               />
+              <div v-if="projectForm.location_scope === 'district'" class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1">District(s) covered *</label>
+                <div v-if="projectDistrictChoices.length" class="flex flex-wrap gap-3 py-1.5">
+                  <label v-for="d in projectDistrictChoices" :key="d" class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                    <input type="checkbox" :checked="selectedProjectDistricts.includes(d)" @change="toggleProjectDistrict(d)" class="rounded text-blue-600" />
+                    {{ d }} District
+                  </label>
+                </div>
+                <p v-else class="text-[11px] text-slate-500 py-1.5">Choose a province first.</p>
+              </div>
+              <p v-if="projectForm.location_scope === 'district'" class="sm:col-span-3 text-[11px] text-slate-500">
+                Walk-in beneficiaries can come from any LGU in this province, but only from the ticked district(s).
+              </p>
               <p v-if="projectForm.location_scope === 'region'" class="sm:col-span-3 text-[11px] text-slate-500">
                 Region VIII (Eastern Visayas): walk-in beneficiaries can come from any province and LGU.
               </p>
@@ -829,7 +856,7 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <LocationPicker :data="benForm" @edit="onBenLocEdit" />
+              <LocationPicker :data="benForm" :district-choices="allowedDistricts(activeProject)" @edit="onBenLocEdit" />
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1126,6 +1153,7 @@ import WalkInScanReview from '../views/WalkInScanReview.vue'
 import BulkWalkInScanReview from '../views/BulkWalkInScanReview.vue'
 import { api } from '../stores/auth'
 import LocationPicker from '../components/LocationPicker.vue'
+import { districtsFor } from '../composables/usePsgc'
 import { doleLogo, tupadLogo } from '../utils/logos'
 
 const divisions = ['NLFO', 'WLFO', 'SLFO', 'SFO', 'ESFO', 'NSFO', 'Region']
@@ -1239,7 +1267,7 @@ const signatoryForm = reactive({
 const projectForm = reactive({
   project_name: '',
   nature_of_work: [] as string[],
-  location_scope: 'lgu' as 'lgu' | 'province' | 'region',
+  location_scope: 'lgu' as 'lgu' | 'district' | 'province' | 'region',
   location: '',
   province: 'LEYTE',
   district: '1ST',
@@ -1259,12 +1287,38 @@ const projectForm = reactive({
 
 const SCOPE_OPTIONS = [
   { value: 'lgu', label: 'One LGU', hint: 'One municipality / city only' },
+  { value: 'district', label: 'Province + district(s)', hint: 'e.g. Samar, 2nd district only' },
   { value: 'province', label: 'Whole province', hint: 'Any LGU in the chosen province' },
   { value: 'region', label: 'Any LGU in Region VIII', hint: 'Any province and LGU in Eastern Visayas' },
 ]
 
 // 'lgu' (default) = one municipality, 'province' = any LGU in the province, 'region' = any LGU in Region VIII
 const scopeOfProject = (p: any): string => String(p?.location_scope || 'lgu')
+
+const projectDistrictChoices = computed(() => districtsFor(projectForm.province))
+const selectedProjectDistricts = computed(() =>
+  projectForm.district.split(',').map((d) => d.trim().toUpperCase()).filter(Boolean)
+)
+const toggleProjectDistrict = (d: string) => {
+  const cur = selectedProjectDistricts.value
+  const next = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]
+  projectForm.district = projectDistrictChoices.value.filter((x) => next.includes(x)).join(',')
+}
+
+// districts a "district" project covers (['2ND']) and the district to pre-fill for walk-ins
+const allowedDistricts = (p: any): string[] =>
+  scopeOfProject(p) === 'district'
+    ? String(p?.district || '').split(',').map((d) => d.trim().toUpperCase()).filter(Boolean)
+    : []
+const defaultDistrict = (p: any): string => {
+  const sc = scopeOfProject(p)
+  if (sc === 'lgu') return String(p?.district || '')
+  if (sc === 'district') {
+    const a = allowedDistricts(p)
+    return a.length === 1 ? (a[0] ?? '') : ''
+  }
+  return ''
+}
 
 const onScopeChange = () => {
   if (projectForm.location_scope !== 'lgu') {
@@ -1326,8 +1380,10 @@ const filteredProjects = computed(() => {
     if (filterDivision.value !== 'all' && p.division !== filterDivision.value) return false
     if (projectSearch.value) {
       const q = projectSearch.value.toLowerCase()
-      const hay = `${p.project_name} ${p.location} ${p.province} ${p.secret_key}`.toLowerCase()
-      if (!hay.includes(q)) return false
+      const num = q.replace(/^(project\s*)?#?\s*/, '')
+      const hay = `${p.project_name} ${p.location} ${p.province} ${p.secret_key} #${p.id}`.toLowerCase()
+      const idMatch = /^\d+$/.test(num) && String(p.id) === num
+      if (!idMatch && !hay.includes(q)) return false
     }
     return true
   })
@@ -1388,7 +1444,7 @@ const openEditProjectModal = (proj: any) => {
   Object.assign(projectForm, {
     project_name: proj.project_name,
     nature_of_work: [...(proj.nature_of_work || [])],
-    location_scope: (proj.location_scope || 'lgu') as 'lgu' | 'province' | 'region',
+    location_scope: (proj.location_scope || 'lgu') as 'lgu' | 'district' | 'province' | 'region',
     location: proj.location_scope && proj.location_scope !== 'lgu' ? '' : proj.location,
     province: proj.location_scope === 'region' ? '' : proj.province,
     district: proj.district || '',
@@ -1420,6 +1476,10 @@ const saveProject = async () => {
   }
   if (projectForm.location_scope !== 'region' && !projectForm.province) {
     Swal.fire('Required', 'Please choose the province.', 'warning')
+    return
+  }
+  if (projectForm.location_scope === 'district' && selectedProjectDistricts.value.length === 0) {
+    Swal.fire('Required', 'Please tick at least one district.', 'warning')
     return
   }
 
@@ -1475,6 +1535,14 @@ const openProjectWorkspace = async (projectId: number) => {
   } catch (e) {
     Swal.fire('Error', 'Unable to load project details.', 'error')
   }
+}
+
+// Jump from a "Project #N" chip (1-year duplicate) to the project list filtered by that number
+const searchProjectNumber = async (projectId: number | string) => {
+  await closeProjectWorkspace()
+  filterDivision.value = 'all'
+  projectSearch.value = `#${projectId}`
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 const closeProjectWorkspace = async () => {
@@ -1672,7 +1740,7 @@ const openBeneficiaryModal = (ben: any = null) => {
       barangay: '',
       city_municipality: scopeOfProject(activeProject.value) === 'lgu' ? activeProject.value.location : '',
       province: scopeOfProject(activeProject.value) === 'region' ? '' : activeProject.value.province,
-      district: scopeOfProject(activeProject.value) === 'lgu' ? (activeProject.value.district || '') : '',
+      district: defaultDistrict(activeProject.value),
       id_type: 'NATIONAL ID',
       id_number: '',
       contact_number: '',
@@ -1853,9 +1921,15 @@ const buildWalkInFormPage = (proj: any, serial: number, prefill: boolean): strin
   // Only pre-print what is fixed for everyone. Any-LGU projects leave the box empty to be written by hand.
   const muni = prefill && sc === 'lgu' ? proj.location : ''
   const prov = prefill && sc !== 'region' ? proj.province : ''
-  const dist = prefill && sc === 'lgu' ? (proj.district || '') : ''
+  const dist = prefill ? defaultDistrict(proj) : ''
   const locText =
-    sc === 'lgu' ? `${proj.location}, ${proj.province}` : sc === 'province' ? `ANY LGU IN ${proj.province}` : 'ANY LGU IN REGION VIII'
+    sc === 'lgu'
+      ? `${proj.location}, ${proj.province}`
+      : sc === 'district'
+        ? `ANY LGU IN ${proj.province} (${proj.district} DISTRICT)`
+        : sc === 'province'
+          ? `ANY LGU IN ${proj.province}`
+          : 'ANY LGU IN REGION VIII'
 
   return `
   <section class="page">
