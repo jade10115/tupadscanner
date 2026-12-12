@@ -4,7 +4,7 @@
       <!-- Header -->
       <div class="bg-teal-800 text-white px-5 py-3.5 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
-          <h3 class="font-extrabold text-base">Upload Filled Walk-in Forms</h3>
+          <h3 class="font-extrabold text-base">Scan PDF &rarr; Add to LOB</h3>
           <p class="text-[11px] text-teal-100 truncate">{{ project?.project_name }}</p>
         </div>
         <button @click="requestClose" class="text-teal-100 hover:text-white font-bold text-2xl leading-none cursor-pointer">&times;</button>
@@ -40,24 +40,39 @@
             <p v-for="(e, i) in scanErrors" :key="i">&bull; {{ e }}</p>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
-            <p class="font-extrabold">For best accuracy</p>
-            <p>&bull; Scan at 300 DPI, black &amp; white or grayscale, pages straight and uncropped.</p>
-            <p>&bull; Print the form at 100% scale (the corner marks and boxes help the reader).</p>
-            <p>&bull; Every form is shown beside its scan for checking. Nothing is saved until you approve it.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              @click="startManual"
+              :disabled="files.length === 0 || preparing"
+              class="py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm cursor-pointer disabled:opacity-40"
+            >
+              {{ preparing ? 'Preparing...' : '⌨ Enter Manually (free)' }}
+            </button>
+            <button
+              @click="startScan"
+              :disabled="files.length === 0 || preparing"
+              class="py-3 rounded-xl bg-white border-2 border-teal-700 text-teal-800 hover:bg-teal-50 font-extrabold text-sm cursor-pointer disabled:opacity-40"
+            >
+              🤖 Read Handwriting (AI)
+            </button>
           </div>
 
-          <button
-            @click="startScan"
-            :disabled="files.length === 0"
-            class="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm cursor-pointer disabled:opacity-40"
-          >
-            Read Forms
-          </button>
+          <div class="p-3.5 rounded-xl bg-teal-50 border border-teal-200 text-[11px] text-teal-900 space-y-1">
+            <p class="font-extrabold">Enter Manually (free, nothing leaves this system)</p>
+            <p>Each PDF page becomes a blank record. Type the fields while the scanned page is shown beside them. Age, contact number, required fields and duplicates are checked for you.</p>
+            <p class="font-extrabold pt-1">Read Handwriting (AI)</p>
+            <p>Needs an AI reader API key configured on the server (GEMINI_API_KEY). If it is not set up, use manual entry.</p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+            <p class="font-extrabold">For best results</p>
+            <p>&bull; Scan at 300 DPI, black &amp; white or grayscale, pages straight and uncropped.</p>
+            <p>&bull; Nothing is saved until you tick &ldquo;Verified against scan&rdquo; and click Save.</p>
+          </div>
         </div>
       </div>
 
-      <!-- STAGE 2: SCANNING -->
+      <!-- STAGE 2: SCANNING (AI) -->
       <div v-else-if="stage === 'scanning'" class="flex-1 flex items-center justify-center p-6">
         <div class="w-full max-w-lg text-center space-y-4">
           <p class="text-sm font-extrabold text-slate-800">Reading handwriting...</p>
@@ -73,11 +88,14 @@
         </div>
       </div>
 
-      <!-- STAGE 3: REVIEW -->
+      <!-- STAGE 3: REVIEW / ENTRY -->
       <template v-else>
         <div v-if="scanErrors.length" class="px-4 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900 shrink-0">
-          <b>{{ scanErrors.length }} batch(es) could not be read. Re-upload those pages later:</b>
+          <b>{{ scanErrors.length }} problem(s):</b>
           <span v-for="(e, i) in scanErrors" :key="i" class="block">&bull; {{ e }}</span>
+        </div>
+        <div v-if="manualMode" class="px-4 py-2 bg-teal-50 border-b border-teal-200 text-[11px] text-teal-900 shrink-0">
+          <b>Manual entry:</b> type each form's details while viewing the scanned page on the right. Use &ldquo;Skip this page&rdquo; for blank pages.
         </div>
 
         <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
@@ -87,7 +105,7 @@
               <div class="grid grid-cols-3 gap-1.5 text-center text-[10px] font-extrabold">
                 <span class="rounded-lg bg-emerald-100 text-emerald-800 py-1">{{ counts.ready }} ready</span>
                 <span class="rounded-lg bg-amber-100 text-amber-800 py-1">{{ counts.review }} check</span>
-                <span class="rounded-lg bg-rose-100 text-rose-800 py-1">{{ counts.error }} fix</span>
+                <span class="rounded-lg bg-rose-100 text-rose-800 py-1">{{ counts.error }} to fill</span>
               </div>
               <select v-model="filterMode" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold bg-white">
                 <option value="all">Show all ({{ drafts.length }})</option>
@@ -107,7 +125,10 @@
                 <span :class="statusDot(d)" class="mt-1 w-2.5 h-2.5 rounded-full shrink-0"></span>
                 <span class="min-w-0 flex-1">
                   <span class="block text-xs font-bold text-slate-900 truncate">
-                    {{ d.data.last_name || '(no last name)' }}, {{ d.data.first_name || '(no first name)' }}
+                    <template v-if="d.data.last_name || d.data.first_name">
+                      {{ d.data.last_name || '(no last name)' }}, {{ d.data.first_name || '(no first name)' }}
+                    </template>
+                    <template v-else>(Page {{ d.page }} &mdash; not filled)</template>
                   </span>
                   <span class="block text-[10px] text-slate-500 truncate">p.{{ d.page }} &bull; {{ d.source }}</span>
                 </span>
@@ -121,9 +142,10 @@
           <div class="flex-1 min-w-0 min-h-0 flex flex-col xl:flex-row">
             <section v-if="sel" class="flex-1 min-w-0 overflow-y-auto p-4 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <button @click="step(-1)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">&larr; Prev</button>
                   <button @click="step(1)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold cursor-pointer">Next &rarr;</button>
+                  <button @click="removeDraft(sel)" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer">Skip this page</button>
                   <span class="text-[11px] font-bold text-slate-500">Page {{ sel.page }} &bull; {{ sel.source }}</span>
                 </div>
                 <label class="inline-flex items-center gap-2 text-xs font-extrabold px-3 py-1.5 rounded-lg border"
@@ -142,12 +164,19 @@
                 </div>
               </div>
               <div v-else class="rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs px-3 py-2 font-bold">
-                No problems detected. Still compare a few fields with the scan before including.
+                No problems detected. Still compare the fields with the scan before including.
               </div>
 
               <div v-for="g in fieldGroups" :key="g.title" class="rounded-xl border border-slate-200 p-3">
                 <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">{{ g.title }}</p>
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <LocationPicker
+                    v-if="g.title === 'Address'"
+                    :data="sel.data"
+                    :class-for="locClass"
+                    @edit="onLocEdit"
+                  />
+                  <template v-else>
                   <div v-for="f in g.fields" :key="f.key" :class="f.wide ? 'col-span-2' : ''">
                     <label class="block text-[11px] font-bold text-slate-600 mb-0.5">{{ f.label }}</label>
                     <select
@@ -170,6 +199,7 @@
                       class="w-full border rounded-lg px-2.5 py-1.5 text-xs"
                     />
                   </div>
+                  </template>
                 </div>
               </div>
             </section>
@@ -193,7 +223,7 @@
         <div class="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <button @click="includeAllReady" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer">Tick all &ldquo;ready&rdquo;</button>
-            <button @click="restart" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer">Upload more files</button>
+            <button @click="restart" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer">Add more files</button>
           </div>
           <button
             @click="saveApproved"
@@ -213,6 +243,7 @@ import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import Swal from 'sweetalert2'
 import { PDFDocument } from 'pdf-lib'
 import { api } from '../stores/auth'
+import LocationPicker from '../components/LocationPicker.vue'
 
 const props = defineProps<{ modelValue: boolean; project: any | null }>()
 const emit = defineEmits<{
@@ -227,6 +258,7 @@ interface Draft {
   page: number
   form_code: string
   include: boolean
+  manual: boolean
   data: Record<string, any>
   issues: Issue[]
   preview: { kind: 'pdf' | 'image'; url: string; page: number }
@@ -314,6 +346,7 @@ const labelOf = (key: string) => labelMap[key] || key
 const stage = ref<'upload' | 'scanning' | 'review'>('upload')
 const files = ref<File[]>([])
 const dragOver = ref(false)
+const preparing = ref(false)
 const progress = reactive({ done: 0, total: 0, label: '' })
 const scanErrors = ref<string[]>([])
 const cancelRequested = ref(false)
@@ -366,8 +399,46 @@ const fieldClass = (d: Draft, key: string) => {
 const previewSrc = (d: Draft) =>
   d.preview.kind === 'pdf' ? `${d.preview.url}#page=${d.preview.page}&view=FitH&toolbar=0&navpanes=0` : d.preview.url
 
+// Manual-entry validation (mirrors the server's required fields)
+const clientIssues = (d: Draft): Issue[] => {
+  const x = d.data
+  const out: Issue[] = []
+  const err = (field: string, message: string) => out.push({ field, level: 'error', message })
+  const warn = (field: string, message: string) => out.push({ field, level: 'warn', message })
+
+  if (!x.last_name) err('last_name', 'Last name is required.')
+  if (!x.first_name) err('first_name', 'First name is required.')
+
+  if (!x.birthdate) {
+    err('birthdate', 'Birthdate is required.')
+  } else if (!x.age) {
+    err('birthdate', 'Birthdate is not a valid past date.')
+  } else {
+    const a = Number(x.age)
+    if (a < 15 || a > 110) err('birthdate', `Age computes to ${a}, which is outside the allowed range. Check the year.`)
+    else if (a < 18) warn('birthdate', `Age computes to ${a}. Confirm the beneficiary meets the minimum age.`)
+  }
+
+  if (!x.sex) err('sex', 'Select sex.')
+  if (!x.civil_status) err('civil_status', 'Select civil status.')
+  if (!x.barangay) err('barangay', 'Barangay is required.')
+  if (!x.city_municipality) err('city_municipality', 'City / municipality is required.')
+  if (!x.province) err('province', 'Province is required.')
+  if (!x.id_type) err('id_type', 'Select the type of ID.')
+  if (!x.id_number) err('id_number', 'ID number is required.')
+  if (!x.dependent_name) err('dependent_name', 'Dependent name is required (GSIS micro-insurance).')
+  if (x.contact_number && !/^09\d{9}$/.test(String(x.contact_number))) {
+    warn('contact_number', 'Expected 11 digits starting with 09.')
+  }
+  if (x.id_type === 'NATIONAL ID' && x.id_number && String(x.id_number).replace(/\D/g, '').length !== 16) {
+    warn('id_number', 'National ID numbers have 16 digits.')
+  }
+  return out
+}
+
 // ---- computed ----
 const sel = computed(() => drafts.value.find((d) => d.uid === selectedUid.value) || null)
+const manualMode = computed(() => drafts.value.length > 0 && drafts.value.every((d) => d.manual))
 
 const visibleDrafts = computed(() =>
   drafts.value.filter((d) => {
@@ -405,6 +476,71 @@ const onDrop = (e: DragEvent) => {
   if (e.dataTransfer?.files) addFiles(e.dataTransfer.files)
 }
 
+// ---------------------------------------------------------------------
+// MANUAL ENTRY (free, no API key, nothing leaves this system)
+// ---------------------------------------------------------------------
+// Project coverage: lgu = one municipality, province = any LGU in the province, region = any LGU in Region VIII
+const scope = computed<string>(() => String(props.project?.location_scope ?? 'lgu'))
+
+const blankData = (): Record<string, any> => ({
+  last_name: '', first_name: '', middle_name: '', extension_name: '',
+  birthdate: '', age: '', sex: '', civil_status: '', occupation: '', avg_monthly_income: '',
+  barangay: '',
+  city_municipality: scope.value === 'lgu' ? String(props.project?.location ?? '').toUpperCase() : '',
+  province: scope.value === 'region' ? '' : String(props.project?.province ?? '').toUpperCase(),
+  district: scope.value === 'lgu' ? String(props.project?.district ?? '').toUpperCase() : '',
+  id_type: '', id_number: '', contact_number: '', epayment_account: '',
+  beneficiary_type: '', is_4ps: '', exited_4ps: '',
+  dependent_name: '', interested_wage_employment: '', skills_training: '',
+})
+
+const startManual = async () => {
+  if (!props.project || files.value.length === 0) return
+  preparing.value = true
+  scanErrors.value = []
+
+  for (const f of files.value) {
+    try {
+      const url = URL.createObjectURL(f)
+      objectUrls.push(url)
+      let pages = 1
+      if (isPdf(f)) {
+        const doc = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true })
+        pages = doc.getPageCount()
+      }
+      for (let p = 1; p <= pages; p++) {
+        const d: Draft = {
+          uid: makeUid(),
+          source: f.name,
+          page: p,
+          form_code: '',
+          include: false,
+          manual: true,
+          data: blankData(),
+          issues: [],
+          preview: { kind: isPdf(f) ? 'pdf' : 'image', url, page: p },
+        }
+        d.issues = clientIssues(d)
+        drafts.value.push(d)
+      }
+    } catch (e) {
+      scanErrors.value.push(`${f.name}: could not be opened (password-protected or damaged file?).`)
+    }
+  }
+
+  files.value = []
+  preparing.value = false
+  if (drafts.value.length) {
+    stage.value = 'review'
+    selectedUid.value = drafts.value[0]?.uid ?? null
+  } else if (!scanErrors.value.length) {
+    scanErrors.value.push('No pages were found in the uploaded file(s).')
+  }
+}
+
+// ---------------------------------------------------------------------
+// AI READING (needs a reader API key configured on the server)
+// ---------------------------------------------------------------------
 const splitPdf = async (file: File): Promise<Job[]> => {
   const src = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true })
   const total = src.getPageCount()
@@ -436,7 +572,7 @@ const scanOne = async (job: Job) => {
   let lastErr: any = null
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await api.post(`/projects/${props.project.id}/scan-forms`, fd, {
+      const res = await api.post(`/projects/${props.project!.id}/scan-forms`, fd, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 300000,
       })
@@ -445,6 +581,7 @@ const scanOne = async (job: Job) => {
       lastErr = err
       const st = err.response?.status
       if (st && st >= 400 && st < 500 && st !== 429) break
+      if (st === 500 && String(err.response?.data?.message || '').includes('not configured')) break
     }
   }
   throw lastErr
@@ -456,6 +593,7 @@ const toDraft = (f: any, job: Job): Draft => ({
   page: f.page,
   form_code: f.form_code || '',
   include: (f.issues || []).length === 0,
+  manual: false,
   data: { ...(f.data || {}) },
   issues: f.issues || [],
   preview: { kind: job.kind, url: job.url, page: Math.max(1, f.page - job.offset) },
@@ -495,17 +633,20 @@ const startScan = async () => {
       blankSkipped.value += data.blank_pages || 0
       for (const f of data.forms || []) drafts.value.push(toDraft(f, job))
     } catch (err: any) {
-      scanErrors.value.push(
-        `${job.source} pages ${job.offset + 1}-${job.offset + job.count}: ${err.response?.data?.message || err.message || 'scan failed'}`
-      )
+      const msg: string = err.response?.data?.message || err.message || 'scan failed'
+      if (msg.includes('not configured')) {
+        scanErrors.value.push('The AI reader is not set up on the server (no API key). Use "Enter Manually (free)" instead.')
+        break
+      }
+      scanErrors.value.push(`${job.source} pages ${job.offset + 1}-${job.offset + job.count}: ${msg}`)
     }
     progress.done += job.count
   }
 
-  files.value = []
   if (drafts.value.length) {
+    files.value = []
     stage.value = 'review'
-    const first = drafts.value.find((d) => statusOf(d) !== 'ready') || drafts.value[0]
+    const first = drafts.value.find((d) => statusOf(d) !== 'ready') ?? drafts.value[0]
     if (first) selectedUid.value = first.uid
   } else {
     stage.value = 'upload'
@@ -515,12 +656,27 @@ const startScan = async () => {
 
 // ---- review actions ----
 const onEdit = (d: Draft, key: string, raw: string, upper: boolean) => {
-  d.data[key] = upper ? raw.toUpperCase() : raw
-  d.issues = d.issues.filter((i) => i.field !== key)
+  let v = upper ? raw.toUpperCase() : raw
+  if (key === 'contact_number') v = v.replace(/\D/g, '')
+  d.data[key] = v
+
   if (key === 'birthdate') {
-    d.data.age = calcAge(raw)
-    d.issues = d.issues.filter((i) => i.field !== 'age')
+    d.data.age = calcAge(v)
   }
+
+  if (d.manual) {
+    d.issues = clientIssues(d)
+    if (statusOf(d) === 'error') d.include = false
+  } else {
+    d.issues = d.issues.filter((i) => i.field !== key)
+    if (key === 'birthdate') d.issues = d.issues.filter((i) => i.field !== 'age')
+  }
+}
+
+// location dropdowns (province -> LGU -> barangay -> district)
+const locClass = (key: string) => (sel.value ? fieldClass(sel.value, key) : 'border-slate-300')
+const onLocEdit = (key: string, value: string) => {
+  if (sel.value) onEdit(sel.value, key, value, false)
 }
 
 const step = (dir: number) => {
@@ -529,6 +685,19 @@ const step = (dir: number) => {
   const i = list.findIndex((d) => d.uid === selectedUid.value)
   const next = list[(i + dir + list.length) % list.length]
   if (next) selectedUid.value = next.uid
+}
+
+const removeDraft = (d: Draft) => {
+  const idx = drafts.value.findIndex((x) => x.uid === d.uid)
+  if (idx === -1) return
+  drafts.value.splice(idx, 1)
+  if (drafts.value.length === 0) {
+    stage.value = 'upload'
+    selectedUid.value = null
+    return
+  }
+  const nx = drafts.value[Math.min(idx, drafts.value.length - 1)]
+  if (nx) selectedUid.value = nx.uid
 }
 
 const includeAllReady = () => {
@@ -616,6 +785,7 @@ const cleanup = () => {
   stage.value = 'upload'
   filterMode.value = 'all'
   blankSkipped.value = 0
+  preparing.value = false
 }
 
 const restart = () => {
@@ -630,7 +800,7 @@ const requestClose = async () => {
   if (drafts.value.length) {
     const r = await Swal.fire({
       title: 'Discard unsaved forms?',
-      text: `${drafts.value.length} scanned form(s) have not been saved.`,
+      text: `${drafts.value.length} form(s) have not been saved.`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#e11d48',

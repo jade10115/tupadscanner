@@ -651,26 +651,34 @@
               </div>
             </div>
 
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Who can join? (Coverage) *</label>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label v-for="o in SCOPE_OPTIONS" :key="o.value"
+                       :class="projectForm.location_scope === o.value ? 'border-blue-500 bg-blue-50' : 'border-slate-300'"
+                       class="border rounded-xl px-3 py-2 cursor-pointer text-xs">
+                  <input type="radio" :value="o.value" v-model="projectForm.location_scope" @change="onScopeChange" class="mr-1.5" />
+                  <b>{{ o.label }}</b>
+                  <span class="block text-[10px] text-slate-500 mt-0.5">{{ o.hint }}</span>
+                </label>
+              </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Location (Municipality) *</label>
-                <input v-model.trim="projectForm.location" type="text" placeholder="e.g. ALANGALANG" required class="w-full border border-slate-300 rounded-xl px-3 py-2" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Province *</label>
-                <select v-model="projectForm.province" required class="w-full border border-slate-300 rounded-xl px-3 py-2">
-                  <option value="LEYTE">LEYTE</option>
-                  <option value="SOUTHERN LEYTE">SOUTHERN LEYTE</option>
-                  <option value="BILIRAN">BILIRAN</option>
-                  <option value="SAMAR">SAMAR</option>
-                  <option value="EASTERN SAMAR">EASTERN SAMAR</option>
-                  <option value="NORTHERN SAMAR">NORTHERN SAMAR</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">District</label>
-                <input v-model.trim="projectForm.district" type="text" placeholder="e.g. 1ST, 2ND" class="w-full border border-slate-300 rounded-xl px-3 py-2" />
-              </div>
+              <LocationPicker
+                :data="projectForm"
+                :keys="{ municipality: 'location', province: 'province', district: 'district' }"
+                :hide-municipality="projectForm.location_scope !== 'lgu'"
+                :hide-province="projectForm.location_scope === 'region'"
+                :hide-district="projectForm.location_scope !== 'lgu'"
+                @edit="onProjectLocEdit"
+              />
+              <p v-if="projectForm.location_scope === 'region'" class="sm:col-span-3 text-[11px] text-slate-500">
+                Region VIII (Eastern Visayas): walk-in beneficiaries can come from any province and LGU.
+              </p>
+              <p v-else-if="projectForm.location_scope === 'province'" class="sm:col-span-3 text-[11px] text-slate-500">
+                Walk-in beneficiaries can come from any LGU inside this province.
+              </p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -821,22 +829,7 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Barangay *</label>
-                <input v-model.trim="benForm.barangay" type="text" required class="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">City / Municipality *</label>
-                <input v-model.trim="benForm.city_municipality" type="text" required class="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Province *</label>
-                <input v-model.trim="benForm.province" type="text" required class="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">District</label>
-                <input v-model.trim="benForm.district" type="text" class="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
-              </div>
+              <LocationPicker :data="benForm" @edit="onBenLocEdit" />
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1132,6 +1125,7 @@ import AppLayout from '../layouts/AppLayout.vue'
 import WalkInScanReview from '../views/WalkInScanReview.vue'
 import BulkWalkInScanReview from '../views/BulkWalkInScanReview.vue'
 import { api } from '../stores/auth'
+import LocationPicker from '../components/LocationPicker.vue'
 import { doleLogo, tupadLogo } from '../utils/logos'
 
 const divisions = ['NLFO', 'WLFO', 'SLFO', 'SFO', 'ESFO', 'NSFO', 'Region']
@@ -1245,6 +1239,7 @@ const signatoryForm = reactive({
 const projectForm = reactive({
   project_name: '',
   nature_of_work: [] as string[],
+  location_scope: 'lgu' as 'lgu' | 'province' | 'region',
   location: '',
   province: 'LEYTE',
   district: '1ST',
@@ -1261,6 +1256,29 @@ const projectForm = reactive({
   period_coverage: '',
   quarter: 'Q4',
 })
+
+const SCOPE_OPTIONS = [
+  { value: 'lgu', label: 'One LGU', hint: 'One municipality / city only' },
+  { value: 'province', label: 'Whole province', hint: 'Any LGU in the chosen province' },
+  { value: 'region', label: 'Any LGU in Region VIII', hint: 'Any province and LGU in Eastern Visayas' },
+]
+
+// 'lgu' (default) = one municipality, 'province' = any LGU in the province, 'region' = any LGU in Region VIII
+const scopeOfProject = (p: any): string => String(p?.location_scope || 'lgu')
+
+const onScopeChange = () => {
+  if (projectForm.location_scope !== 'lgu') {
+    projectForm.location = ''
+    projectForm.district = ''
+  }
+  if (projectForm.location_scope === 'region') projectForm.province = ''
+}
+const onProjectLocEdit = (key: string, value: string) => {
+  ;(projectForm as Record<string, any>)[key] = value
+}
+const onBenLocEdit = (key: string, value: string) => {
+  ;(benForm as Record<string, any>)[key] = value
+}
 
 const benForm = reactive({
   first_name: '',
@@ -1346,6 +1364,7 @@ const openCreateProjectModal = () => {
   editingProjectId.value = null
   projectForm.project_name = ''
   projectForm.nature_of_work = []
+  projectForm.location_scope = 'lgu'
   projectForm.location = ''
   projectForm.province = 'LEYTE'
   projectForm.district = '1ST'
@@ -1369,8 +1388,9 @@ const openEditProjectModal = (proj: any) => {
   Object.assign(projectForm, {
     project_name: proj.project_name,
     nature_of_work: [...(proj.nature_of_work || [])],
-    location: proj.location,
-    province: proj.province,
+    location_scope: (proj.location_scope || 'lgu') as 'lgu' | 'province' | 'region',
+    location: proj.location_scope && proj.location_scope !== 'lgu' ? '' : proj.location,
+    province: proj.location_scope === 'region' ? '' : proj.province,
     district: proj.district || '',
     division: proj.division,
     target_beneficiaries: proj.target_beneficiaries,
@@ -1391,6 +1411,15 @@ const openEditProjectModal = (proj: any) => {
 const saveProject = async () => {
   if (projectForm.nature_of_work.length === 0) {
     Swal.fire('Required', 'Please select at least one Nature of Work.', 'warning')
+    return
+  }
+
+  if (projectForm.location_scope === 'lgu' && !projectForm.location) {
+    Swal.fire('Required', 'Please choose the municipality / city.', 'warning')
+    return
+  }
+  if (projectForm.location_scope !== 'region' && !projectForm.province) {
+    Swal.fire('Required', 'Please choose the province.', 'warning')
     return
   }
 
@@ -1641,9 +1670,9 @@ const openBeneficiaryModal = (ben: any = null) => {
       extension_name: '',
       birthdate: '',
       barangay: '',
-      city_municipality: activeProject.value.location,
-      province: activeProject.value.province,
-      district: activeProject.value.district || '',
+      city_municipality: scopeOfProject(activeProject.value) === 'lgu' ? activeProject.value.location : '',
+      province: scopeOfProject(activeProject.value) === 'region' ? '' : activeProject.value.province,
+      district: scopeOfProject(activeProject.value) === 'lgu' ? (activeProject.value.district || '') : '',
       id_type: 'NATIONAL ID',
       id_number: '',
       contact_number: '',
@@ -1820,9 +1849,13 @@ const formRow = (label: string, content: string, hint = ''): string => `
 
 const buildWalkInFormPage = (proj: any, serial: number, prefill: boolean): string => {
   const code = `TUPAD-${proj.id}-${String(serial).padStart(3, '0')}`
-  const muni = prefill ? proj.location : ''
-  const prov = prefill ? proj.province : ''
-  const dist = prefill ? (proj.district || '') : ''
+  const sc = scopeOfProject(proj)
+  // Only pre-print what is fixed for everyone. Any-LGU projects leave the box empty to be written by hand.
+  const muni = prefill && sc === 'lgu' ? proj.location : ''
+  const prov = prefill && sc !== 'region' ? proj.province : ''
+  const dist = prefill && sc === 'lgu' ? (proj.district || '') : ''
+  const locText =
+    sc === 'lgu' ? `${proj.location}, ${proj.province}` : sc === 'province' ? `ANY LGU IN ${proj.province}` : 'ANY LGU IN REGION VIII'
 
   return `
   <section class="page">
@@ -1839,7 +1872,7 @@ const buildWalkInFormPage = (proj: any, serial: number, prefill: boolean): strin
 
     <div class="proj">
       <div><b>IA / PROJECT:</b> ${escHtml(proj.project_name)}</div>
-      <div><b>LOCATION:</b> ${escHtml(proj.location)}, ${escHtml(proj.province)}
+      <div><b>LOCATION:</b> ${escHtml(locText)}
         &nbsp;&bull;&nbsp; <b>ADL NO.:</b> ${escHtml(proj.adl_number || '—')}</div>
     </div>
 
@@ -2019,7 +2052,7 @@ const openPrintFormDialog = async (proj: any) => {
           style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:12px" />
         <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
           <input id="pf-prefill" type="checkbox" checked />
-          <span>Pre-fill Municipality, Province &amp; District from this project</span>
+          <span>Pre-fill Municipality, Province &amp; District from this project (only when they apply to everyone)</span>
         </label>
         <p style="margin-top:10px;color:#64748b;font-size:11px">
           Tip: print on A4 at 100% scale (no "fit to page"), then scan at 300 DPI in black &amp; white or grayscale for best handwriting recognition.
