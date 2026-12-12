@@ -141,6 +141,18 @@
           <span v-show="!isCollapsed" class="truncate">Scanner &amp; Analytics</span>
         </router-link>
 
+        <router-link
+          to="/calendar"
+          active-class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/25 font-bold"
+          :title="isCollapsed ? 'Calendar of Activities' : ''"
+          class="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 shrink-0 text-rose-300 group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+          </svg>
+          <span v-show="!isCollapsed" class="truncate">Calendar of Activities</span>
+        </router-link>
+
         <!-- Admin Management Section -->
         <template v-if="auth.isAdmin">
           <div class="pt-4 pb-1">
