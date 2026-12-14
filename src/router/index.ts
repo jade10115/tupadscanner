@@ -11,15 +11,28 @@ import Inventory from '../views/Inventory.vue'
 import PublicPpeInventory from '../views/PublicPpeInventory.vue'
 import ProjectsView from '../views/ProjectsView.vue'
 import PublicProjectEncoderView from '../views/PublicProjectEncoderView.vue'
+import CalendarView from '../views/CalendarView.vue'
+import LandingView from '../views/LandingView.vue'
+import LandingAdminView from '../views/LandingAdminView.vue'
+import CsmFormView from '../views/CsmFormView.vue'
+import CsmResultsView from '../views/CsmResultsView.vue'
+import CsmPublicView from '../views/CsmPublicView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/home', name: 'landing', component: LandingView, meta: { title: 'DOLE Region VIII - Eastern Visayas | Programs, Jobs & Services' } },
+    { path: '/landing', redirect: '/home' },
+    { path: '/csm-public', name: 'csm-public', component: CsmPublicView, meta: { title: 'Client Satisfaction Results | DOLE Region VIII' } },
+    { path: '/csm', name: 'csm-form', component: CsmFormView, meta: { title: 'Client Satisfaction Measurement | DOLE Region VIII' } },
     { path: '/login', name: 'login', component: LoginView, meta: { title: 'Sign In | DOLE VIII TUPAD' } },
     { path: '/ppe-public', name: 'ppe-public', component: PublicPpeInventory, meta: { title: 'Public PPE Stock Monitor | DOLE VIII' } },
     { path: '/encode-project', name: 'encode-project', component: PublicProjectEncoderView, meta: { title: 'Field Office Beneficiary Encoder | DOLE VIII' } },
     { path: '/', name: 'scanner', component: ScannerView, meta: { requiresAuth: true, title: 'Scanner & Analytics | DOLE VIII TUPAD' } },
     { path: '/projects', name: 'projects', component: ProjectsView, meta: { requiresAuth: true, title: 'Projects & LOB Encoding | DOLE VIII TUPAD' } },
+    { path: '/csm-results', name: 'csm-results', component: CsmResultsView, meta: { requiresAuth: true, title: 'Client Satisfaction Results | DOLE VIII TUPAD' } },
+    { path: '/calendar', name: 'calendar', component: CalendarView, meta: { requiresAuth: true, title: 'Calendar of Activities | DOLE VIII TUPAD' } },
+    { path: '/admin/landing', name: 'landing-admin', component: LandingAdminView, meta: { requiresAuth: true, adminOnly: true, title: 'Landing Page Editor | DOLE VIII TUPAD' } },
     { path: '/officials', name: 'officials', component: BarangayOfficialsView, meta: { requiresAuth: true, adminOnly: true, title: 'Barangay Officials | DOLE VIII TUPAD' } },
     { path: '/beneficiaries', name: 'beneficiaries', component: TupadBeneficiariesView, meta: { requiresAuth: true, adminOnly: true, title: 'TUPAD Beneficiaries | DOLE VIII TUPAD' } },
     { path: '/users', name: 'users', component: UserManagementView, meta: { requiresAuth: true, adminOnly: true, title: 'User Management | DOLE VIII TUPAD' } },
