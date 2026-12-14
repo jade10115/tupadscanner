@@ -21,6 +21,7 @@ import CsmPublicView from '../views/CsmPublicView.vue'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/', name: 'landing-root', component: LandingView, meta: { title: 'DOLE Region VIII - Eastern Visayas | Programs, Jobs & Services' } },
     { path: '/home', name: 'landing', component: LandingView, meta: { title: 'DOLE Region VIII - Eastern Visayas | Programs, Jobs & Services' } },
     { path: '/landing', redirect: '/home' },
     { path: '/csm-public', name: 'csm-public', component: CsmPublicView, meta: { title: 'Client Satisfaction Results | DOLE Region VIII' } },
@@ -28,7 +29,7 @@ const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { title: 'Sign In | DOLE VIII TUPAD' } },
     { path: '/ppe-public', name: 'ppe-public', component: PublicPpeInventory, meta: { title: 'Public PPE Stock Monitor | DOLE VIII' } },
     { path: '/encode-project', name: 'encode-project', component: PublicProjectEncoderView, meta: { title: 'Field Office Beneficiary Encoder | DOLE VIII' } },
-    { path: '/', name: 'scanner', component: ScannerView, meta: { requiresAuth: true, title: 'Scanner & Analytics | DOLE VIII TUPAD' } },
+    { path: '/scanner', name: 'scanner', component: ScannerView, meta: { requiresAuth: true, title: 'Scanner & Analytics | DOLE VIII TUPAD' } },
     { path: '/projects', name: 'projects', component: ProjectsView, meta: { requiresAuth: true, title: 'Projects & LOB Encoding | DOLE VIII TUPAD' } },
     { path: '/csm-results', name: 'csm-results', component: CsmResultsView, meta: { requiresAuth: true, title: 'Client Satisfaction Results | DOLE VIII TUPAD' } },
     { path: '/calendar', name: 'calendar', component: CalendarView, meta: { requiresAuth: true, title: 'Calendar of Activities | DOLE VIII TUPAD' } },
@@ -53,11 +54,16 @@ const setTabFavicon = (iconUrl: string) => {
 
 setTabFavicon(doleLogo)
 
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   const auth = useAuthStore()
 
   if (to.path === '/login' && auth.isAuthenticated) {
-    return '/'
+    return '/scanner'
+  }
+
+  // right after signing in, go to the system instead of the public landing page
+  if (to.path === '/' && from.path === '/login' && auth.isAuthenticated) {
+    return '/scanner'
   }
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
@@ -65,7 +71,7 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.adminOnly && !auth.isAdmin) {
-    return '/'
+    return '/scanner'
   }
 })
 

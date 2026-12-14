@@ -64,7 +64,7 @@
 
       <!-- Brand Header with DOLE & TUPAD Logos -->
       <div class="p-4 flex items-center justify-between border-b border-slate-800/80 min-h-[74px]">
-        <router-link to="/" class="flex items-center gap-2.5 min-w-0 group">
+        <router-link to="/scanner" class="flex items-center gap-2.5 min-w-0 group">
           <div class="flex items-center -space-x-1.5 shrink-0">
             <img
               v-if="doleLogo"
@@ -130,7 +130,7 @@
         </div>
 
         <router-link
-          to="/"
+          to="/scanner"
           exact-active-class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/25 font-bold"
           :title="isCollapsed ? 'Scanner & Analytics' : ''"
           class="group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all"

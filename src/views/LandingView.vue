@@ -18,7 +18,7 @@
 
         <div class="flex items-center gap-2">
           <router-link
-            :to="auth.isAuthenticated ? '/' : '/login'"
+            :to="auth.isAuthenticated ? '/scanner' : '/login'"
             class="hidden sm:inline-flex items-center px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold shadow-sm transition"
           >
             {{ auth.isAuthenticated ? 'Open System' : 'Staff Login' }}
@@ -38,7 +38,7 @@
 
       <div v-if="menuOpen" class="lg:hidden border-t border-slate-200 bg-white px-4 py-3 grid grid-cols-2 gap-1.5">
         <a v-for="l in NAV" :key="'m' + l.href" :href="l.href" @click="menuOpen = false" class="px-3 py-2.5 rounded-lg text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-900">{{ l.label }}</a>
-        <router-link :to="auth.isAuthenticated ? '/' : '/login'" class="col-span-2 mt-1 text-center px-4 py-2.5 rounded-xl bg-blue-900 text-white text-sm font-bold">
+        <router-link :to="auth.isAuthenticated ? '/scanner' : '/login'" class="col-span-2 mt-1 text-center px-4 py-2.5 rounded-xl bg-blue-900 text-white text-sm font-bold">
           {{ auth.isAuthenticated ? 'Open System' : 'Staff Login' }}
         </router-link>
       </div>
