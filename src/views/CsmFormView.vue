@@ -16,7 +16,10 @@
         <p class="text-slate-600 mt-2">Your feedback was submitted and will help DOLE improve its services.</p>
         <p class="mt-4 text-xs text-slate-500">Control No.</p>
         <p class="font-mono font-bold text-blue-900">{{ controlNo }}</p>
-        <button @click="reset" class="mt-6 px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold">Submit another response</button>
+        <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+          <router-link to="/csm-public" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">📊 View Results</router-link>
+          <button @click="reset" class="px-6 py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold">Submit another response</button>
+        </div>
       </div>
 
       <form v-else @submit.prevent="submit" novalidate class="space-y-4">
