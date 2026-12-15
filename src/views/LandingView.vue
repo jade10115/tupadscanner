@@ -517,13 +517,13 @@
     <ChatbotWidget />
 
     <!-- Admin quick edit button -->
-    <router-link
+    <!-- <router-link
       v-if="auth.isAdmin"
       to="/admin/landing"
       class="fixed bottom-4 left-4 z-30 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-blue-950 text-xs font-extrabold shadow-xl"
     >
       ✎ Edit page
-    </router-link>
+    </router-link> -->
 
     <!-- ======================= DETAIL MODAL ======================= -->
     <Teleport to="body">
